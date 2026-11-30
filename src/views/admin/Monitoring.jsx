@@ -1,5 +1,8 @@
+import { useState } from 'react'
 import {
+  CAlert,
   CBadge,
+  CFormSelect,
   CButton,
   CCard,
   CCardBody,
@@ -29,13 +32,24 @@ const chartOptions = {
 }
 
 export default function Monitoring() {
-  const remote = useRemote('/admin/monitoring', 30000)
+  const [hours, setHours] = useState(24)
+  const remote = useRemote(`/admin/monitoring?hours=${hours}`, 30000)
   const monitoring = remote.data?.data
 
   return (
     <>
       <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
         <h2 className="mb-0">Giám sát hệ thống</h2>
+        <CFormSelect
+          style={{ maxWidth: 220 }}
+          aria-label="Khoảng giám sát"
+          value={hours}
+          onChange={(e) => setHours(Number(e.target.value))}
+        >
+          <option value={24}>24 giờ gần nhất</option>
+          <option value={72}>3 ngày gần nhất</option>
+          <option value={168}>7 ngày gần nhất</option>
+        </CFormSelect>
         <CButton color="secondary" variant="outline" onClick={remote.reload}>
           Làm mới
         </CButton>
@@ -46,7 +60,22 @@ export default function Monitoring() {
   )
 }
 
-function Metrics({ data: { services, summary, series, recentErrors, startedAt, collectedAt } }) {
+function Metrics({
+  data: {
+    services,
+    summary,
+    series,
+    recentErrors,
+    startedAt,
+    collectedAt,
+    host,
+    hostSeries = [],
+    alerts = [],
+    externalAlertsConfigured,
+    externalAlertDelivery,
+    hours = 24,
+  },
+}) {
   const errorRate = summary.requests
     ? number.format((100 * summary.serverErrors) / summary.requests) + '%'
     : '—'
@@ -75,9 +104,73 @@ function Metrics({ data: { services, summary, series, recentErrors, startedAt, c
         </span>
       </div>
       <p className="small text-body-secondary">
-        Số liệu tối đa 24 khung giờ của tiến trình hiện tại. Khởi động {date(startedAt)} · Cập nhật{' '}
-        {date(collectedAt)}.
+        Lịch sử {hours} giờ được lưu trong database (giữ tối đa 7 ngày). Tiến trình hiện tại khởi
+        động {date(startedAt)} · Cập nhật {date(collectedAt)}. Mẫu giám sát được ghi mỗi phút; lần
+        khởi động mới có thể thiếu tối đa một phút chưa ghi.
       </p>
+      {alerts.map((alert) => (
+        <CAlert key={alert.key} color={alert.level}>
+          {alert.message}
+        </CAlert>
+      ))}
+      <p className="small text-body-secondary">
+        Cảnh báo trên giao diện: CPU/RAM/ổ đĩa từ 90%, lỗi 5xx từ 5% khi có ít nhất 20 request/giờ.
+        Gửi cảnh báo ra ngoài:{' '}
+        {externalAlertsConfigured ? 'đã cấu hình webhook' : 'chưa cấu hình webhook'}.
+      </p>
+      {externalAlertDelivery?.state === 'failed' && (
+        <CAlert color="warning">
+          Lần gửi cảnh báo ra ngoài gần nhất thất bại ({date(externalAlertDelivery.at)}). Kiểm tra
+          webhook; hệ thống thử lại khi còn cảnh báo.
+        </CAlert>
+      )}
+      {host && (
+        <CRow className="g-3 mb-4">
+          {[
+            [
+              'CPU',
+              host.cpuPercent == null ? 'Chờ mẫu tiếp theo' : number.format(host.cpuPercent) + '%',
+            ],
+            ['RAM máy chủ', number.format(host.memory.usedPercent) + '%'],
+            ['Ổ đĩa', host.disk ? number.format(host.disk.usedPercent) + '%' : 'Chưa đọc được'],
+            ['RAM tiến trình Node', number.format(host.process.rss / 1024 / 1024) + ' MB'],
+          ].map(([label, value]) => (
+            <CCol sm={6} xl={3} key={label}>
+              <CCard>
+                <CCardBody>
+                  <h3 className="h6">{label}</h3>
+                  <p className="fs-4 mb-0">{value}</p>
+                </CCardBody>
+              </CCard>
+            </CCol>
+          ))}
+        </CRow>
+      )}
+      {hostSeries.length > 0 && (
+        <CCard className="mb-4">
+          <CCardBody>
+            <h3 className="h6">Tài nguyên máy chủ — trung bình mỗi giờ</h3>
+            <div style={{ height: 260 }}>
+              <CChartLine
+                aria-label="CPU RAM ổ đĩa máy chủ theo giờ"
+                data={{
+                  labels: hostSeries.map((point) => hour.format(new Date(point.from))),
+                  datasets: [
+                    ['cpu', 'CPU', '#3399ff'],
+                    ['memory', 'RAM', '#5856d6'],
+                    ['disk', 'Ổ đĩa', '#f9b115'],
+                  ].map(([key, label, color]) => ({
+                    label,
+                    borderColor: color,
+                    data: hostSeries.map((point) => point[key]),
+                  })),
+                }}
+                options={{ ...chartOptions, scales: { y: { beginAtZero: true, max: 100 } } }}
+              />
+            </div>
+          </CCardBody>
+        </CCard>
+      )}
       <CRow className="g-3 mb-4">
         {cards.map(([label, value]) => (
           <CCol sm={6} xl={3} key={label}>
