@@ -76,6 +76,7 @@ export default function Scholarships() {
       : '',
     country: '',
     type: '',
+    source_name: '',
     study_level: '',
     deadline_from: '',
     deadline_to: '',
@@ -84,7 +85,10 @@ export default function Scholarships() {
   })
   const [applied, setApplied] = useState(filters)
   const [page, setPage] = useState(1)
-  const remote = useRemote(`/admin/scholarships?${query({ ...applied, page, limit: 20 })}`)
+  const [pageSize, setPageSize] = useState(20)
+  const [batchLimit, setBatchLimit] = useState(200)
+  const sources = useRemote('/admin/scholarships/sources')
+  const remote = useRemote(`/admin/scholarships?${query({ ...applied, page, limit: pageSize })}`)
   const aiConfig = useRemote('/admin/scholarships/ai/status', 10000)
   const pageIds = remote.data?.data.map((item) => item.id).join(',') || ''
   const aiReviews = useRemote(
@@ -121,24 +125,38 @@ export default function Scholarships() {
     setEditorDirty(true)
     setEditor((current) => ({ ...current, [key]: value }))
   }
-  async function analyzePage() {
+  async function analyze(scope) {
     setBusy(true)
     setError('')
     setMessage('')
     try {
-      const result = await api('/admin/scholarships/ai/reviews', {
+      const filtered = scope === 'filtered'
+      const result = await api(`/admin/scholarships/ai/reviews${filtered ? '/batch' : ''}`, {
         method: 'POST',
-        body: { scholarship_ids: pendingIds },
+        body: filtered
+          ? {
+              filters: {
+                ...applied,
+                status: 'pending',
+                ai_filter: applied.ai_filter || 'unprocessed',
+              },
+              limit: batchLimit,
+            }
+          : { scholarship_ids: pendingIds },
       })
       const skipped = result.data.skipped
       setMessage(
-        `Đã tiếp nhận ${result.data.reviews.length} bài. ${skipped.length} bài bỏ qua.` +
+        (result.data.matched === 0
+          ? 'Không có bài chờ duyệt khớp bộ lọc AI.'
+          : `Đã tiếp nhận ${result.data.reviews.length} bài; ${skipped.length} bài bỏ qua. Kết quả AI phù hợp đã có được dùng lại.`) +
           (skipped.length
             ? ` ${skipped.map((item) => `#${item.scholarship_id}: ${item.reason}`).join(' ')}`
             : ''),
       )
       aiReviews.reload()
       aiConfig.reload()
+      if (applied.ai_filter) setPage(1)
+      remote.reload()
     } catch (err) {
       setError(err.message)
     } finally {
@@ -226,15 +244,48 @@ export default function Scholarships() {
                 / sửa.
               </p>
             </div>
-            <CButton
-              type="button"
-              color="info"
-              disabled={busy || !pendingIds.length || !aiConfig.data?.data.configured}
-              onClick={analyzePage}
-            >
-              Phân tích {pendingIds.length} bài chờ duyệt trên trang này
-            </CButton>
+            <div className="d-flex gap-2 flex-wrap align-items-end">
+              <CButton
+                type="button"
+                color="info"
+                variant="outline"
+                disabled={busy || !pendingIds.length || !aiConfig.data?.data.configured}
+                onClick={() => analyze('page')}
+              >
+                Phân tích {pendingIds.length} bài chờ duyệt trên trang này
+              </CButton>
+              <CFormSelect
+                id="ai-batch-limit"
+                label="Số bài AI tối đa/lượt"
+                value={batchLimit}
+                disabled={busy}
+                onChange={(event) => setBatchLimit(Number(event.target.value))}
+              >
+                {[50, 100, 200, 500].map((count) => (
+                  <option key={count} value={count}>
+                    {count} bài
+                  </option>
+                ))}
+              </CFormSelect>
+              <CButton
+                type="button"
+                color="info"
+                disabled={
+                  busy ||
+                  !aiConfig.data?.data.configured ||
+                  (!!applied.status && applied.status !== 'pending')
+                }
+                onClick={() => analyze('filtered')}
+              >
+                Phân tích theo bộ lọc (tối đa {batchLimit} bài)
+              </CButton>
+            </div>
           </div>
+          <p className="small text-body-secondary mt-3 mb-0">
+            Mỗi trang đang hiển thị tối đa {pageSize} bài. Phân tích theo bộ lọc lấy bài chờ duyệt
+            trên mọi trang, theo bộ lọc đã áp dụng bằng nút Tìm kiếm / lọc.
+            {!applied.ai_filter && ' Chưa chọn bộ lọc AI: chỉ lấy bài chưa phân tích.'}
+          </p>
           {aiConfig.data && !aiConfig.data.data.configured && (
             <CAlert color="warning" className="mt-3 mb-0">
               Chức năng AI chưa được bật. Cần cấu hình dịch vụ AI trên backend.
@@ -297,6 +348,22 @@ export default function Scholarships() {
               </CCol>
               <CCol md={3}>
                 <CFormSelect
+                  id="scholarship-source"
+                  label="Nguồn học bổng"
+                  value={filters.source_name}
+                  disabled={busy || sources.loading || !!sources.error}
+                  onChange={(event) => setFilters({ ...filters, source_name: event.target.value })}
+                >
+                  <option value="">Tất cả nguồn</option>
+                  {(sources.data?.data || []).map((source) => (
+                    <option key={source.source_name} value={source.source_name}>
+                      {source.source_name} ({source.count})
+                    </option>
+                  ))}
+                </CFormSelect>
+              </CCol>
+              <CCol md={3}>
+                <CFormSelect
                   id="scholarship-level"
                   label="Bậc học"
                   value={filters.study_level}
@@ -339,8 +406,26 @@ export default function Scholarships() {
                   <option value="deadline_desc">Deadline xa nhất</option>
                 </CFormSelect>
               </CCol>
+              <CCol md={3}>
+                <CFormSelect
+                  id="scholarship-page-size"
+                  label="Số bài mỗi trang"
+                  value={pageSize}
+                  disabled={busy}
+                  onChange={(event) => {
+                    setPage(1)
+                    setPageSize(Number(event.target.value))
+                  }}
+                >
+                  {[20, 50, 100].map((count) => (
+                    <option key={count} value={count}>
+                      {count} bài/trang
+                    </option>
+                  ))}
+                </CFormSelect>
+              </CCol>
               <CCol className="d-flex align-items-end">
-                <CButton type="submit" color="primary">
+                <CButton type="submit" color="primary" disabled={busy}>
                   Tìm kiếm / lọc
                 </CButton>
               </CCol>
@@ -348,6 +433,14 @@ export default function Scholarships() {
           </CForm>
         </CCardBody>
       </CCard>
+      {sources.error && (
+        <CAlert color="warning">
+          {sources.error}{' '}
+          <CButton size="sm" color="warning" variant="outline" onClick={sources.reload}>
+            Tải lại nguồn
+          </CButton>
+        </CAlert>
+      )}
       <Feedback remote={remote} />
       {remote.data && (
         <CCard>
@@ -368,6 +461,9 @@ export default function Scholarships() {
                     <CTableDataCell>
                       <strong>{item.title}</strong>
                       <div className="small text-body-secondary">{item.organization}</div>
+                      <div className="small text-body-secondary">
+                        Nguồn: {item.source_name || 'Chưa có nguồn'}
+                      </div>
                       {item.rejection_reason && (
                         <div className="small text-danger">{item.rejection_reason}</div>
                       )}
@@ -431,7 +527,13 @@ export default function Scholarships() {
             {!remote.data.data.length && (
               <p className="text-center py-4">Không có học bổng phù hợp.</p>
             )}
-            <Pager page={page} total={remote.data.total} onChange={setPage} disabled={busy} />
+            <Pager
+              page={page}
+              total={remote.data.total}
+              limit={pageSize}
+              onChange={setPage}
+              disabled={busy}
+            />
           </CCardBody>
         </CCard>
       )}
