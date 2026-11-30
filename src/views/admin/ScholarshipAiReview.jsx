@@ -36,7 +36,8 @@ const fieldLabels = {
   description: 'Mô tả',
   requirements: 'Điều kiện',
   benefits: 'Quyền lợi',
-  application_link: 'Link ứng tuyển',
+  official_url: 'Trang chính thức học bổng',
+  scholarship_cycle: 'Đợt/năm học bổng',
 }
 const errorMessages = {
   AI_RATE_LIMIT: 'Dịch vụ AI đang giới hạn lượt gọi. Hãy thử lại sau.',
@@ -126,7 +127,12 @@ function ReviewResult({ review, disabled, onApply }) {
                 {!item.changed && <div className="small text-body-secondary">Không thay đổi</div>}
               </CTableDataCell>
               <CTableDataCell className="text-break" style={{ minWidth: 220, maxWidth: 380 }}>
-                <blockquote className="small mb-1">{item.evidence}</blockquote>
+                <blockquote
+                  className="small mb-1"
+                  style={{ maxHeight: 160, overflowY: 'auto', overflowWrap: 'anywhere' }}
+                >
+                  {item.evidence}
+                </blockquote>
                 {item.issue && <div className="text-danger small">{item.issue}</div>}
               </CTableDataCell>
             </CTableRow>

@@ -27,6 +27,7 @@ import {
 import { api, query } from '../../services/api'
 import { Feedback, labels, Pager, Status, useRemote } from './shared'
 import ScholarshipAiReview, { aiLabels } from './ScholarshipAiReview'
+import ScholarshipDuplicateCheck from './ScholarshipDuplicateCheck'
 const levels = {
   bachelor: 'Cử nhân',
   master: 'Thạc sĩ',
@@ -42,7 +43,8 @@ const fields = {
   continent: 'Châu lục',
   type: 'Loại học bổng',
   deadline: 'Hạn nộp',
-  application_link: 'Link ứng tuyển',
+  official_url: 'Trang chính thức học bổng',
+  scholarship_cycle: 'Đợt/năm học bổng',
   image_url: 'URL ảnh',
   source_name: 'Tên nguồn',
   source_url: 'URL nguồn',
@@ -465,6 +467,13 @@ export default function Scholarships() {
                   }}
                 />
               )}
+              <ScholarshipDuplicateCheck
+                key={JSON.stringify([editor.id, editor.official_url, editor.scholarship_cycle])}
+                scholarshipId={editor.id}
+                officialUrl={editor.official_url}
+                cycle={editor.scholarship_cycle}
+                disabled={busy}
+              />
               <fieldset disabled={busy}>
                 <CRow className="g-3">
                   {Object.entries(fields).map(([key, label]) => (
@@ -472,20 +481,29 @@ export default function Scholarships() {
                       <CFormInput
                         id={`editor-${key}`}
                         label={label}
+                        text={
+                          key === 'official_url'
+                            ? 'Trang thông tin học bổng của đơn vị cấp học bổng hoặc trường; không dùng link form đăng ký.'
+                            : key === 'scholarship_cycle'
+                              ? 'Đợt được xác nhận từ nguồn, ví dụ 2027, 2026-2027 hoặc 2027-dot-1. Không đoán theo hạn nộp.'
+                              : undefined
+                        }
                         required={key === 'title'}
                         maxLength={
                           key === 'title' || key === 'organization'
                             ? 255
-                            : ['country', 'continent', 'type'].includes(key)
-                              ? 100
-                              : key === 'source_name'
-                                ? 150
-                                : undefined
+                            : key === 'scholarship_cycle'
+                              ? 80
+                              : ['country', 'continent', 'type'].includes(key)
+                                ? 100
+                                : key === 'source_name'
+                                  ? 150
+                                  : undefined
                         }
                         type={
                           key === 'deadline'
                             ? 'date'
-                            : ['application_link', 'image_url', 'source_url'].includes(key)
+                            : ['official_url', 'image_url', 'source_url'].includes(key)
                               ? 'url'
                               : 'text'
                         }
