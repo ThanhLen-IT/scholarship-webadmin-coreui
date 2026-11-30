@@ -37,6 +37,7 @@ const fieldLabels = {
   requirements: 'Điều kiện',
   benefits: 'Quyền lợi',
   official_url: 'Trang chính thức học bổng',
+  scholarship_cycle: 'Đợt/năm học bổng',
 }
 const errorMessages = {
   AI_RATE_LIMIT: 'Dịch vụ AI đang giới hạn lượt gọi. Hãy thử lại sau.',
