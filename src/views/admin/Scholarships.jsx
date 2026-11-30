@@ -26,6 +26,7 @@ import {
 } from '@coreui/react'
 import { api, query } from '../../services/api'
 import { Feedback, labels, Pager, Status, useRemote } from './shared'
+import ScholarshipAiReview, { aiLabels } from './ScholarshipAiReview'
 const levels = {
   bachelor: 'Cử nhân',
   master: 'Thạc sĩ',
@@ -57,6 +58,13 @@ const empty = () => ({
   majors: '',
   study_levels: ['unknown'],
 })
+const toEditor = (item) => ({
+  ...empty(),
+  ...item,
+  deadline: item.deadline?.slice(0, 10) || '',
+  majors: Array.isArray(item.majors) ? item.majors.join('\n') : '',
+  study_levels: item.study_levels || ['unknown'],
+})
 export default function Scholarships() {
   const [searchParams] = useSearchParams()
   const [filters, setFilters] = useState({
@@ -69,12 +77,25 @@ export default function Scholarships() {
     study_level: '',
     deadline_from: '',
     deadline_to: '',
+    ai_filter: '',
     sort: 'newest',
   })
   const [applied, setApplied] = useState(filters)
   const [page, setPage] = useState(1)
   const remote = useRemote(`/admin/scholarships?${query({ ...applied, page, limit: 20 })}`)
+  const aiConfig = useRemote('/admin/scholarships/ai/status', 10000)
+  const pageIds = remote.data?.data.map((item) => item.id).join(',') || ''
+  const aiReviews = useRemote(
+    `/admin/scholarships/ai/reviews?${query({ scholarship_ids: pageIds })}`,
+    5000,
+  )
+  const pendingIds =
+    remote.data?.data.filter((item) => item.status === 'pending').map((item) => item.id) || []
+  const aiByScholarship = new Map(
+    (aiReviews.data?.data || []).map((item) => [String(item.scholarship_id), item]),
+  )
   const [editor, setEditor] = useState(null)
+  const [editorDirty, setEditorDirty] = useState(false)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
@@ -86,13 +107,8 @@ export default function Scholarships() {
     setBusy(true)
     try {
       const item = id ? (await api(`/admin/scholarships/${id}`)).data : empty()
-      setEditor({
-        ...empty(),
-        ...item,
-        deadline: item.deadline?.slice(0, 10) || '',
-        majors: Array.isArray(item.majors) ? item.majors.join('\n') : '',
-        study_levels: item.study_levels || ['unknown'],
-      })
+      setEditor(toEditor(item))
+      setEditorDirty(false)
     } catch (err) {
       setError(err.message)
     } finally {
@@ -100,7 +116,32 @@ export default function Scholarships() {
     }
   }
   function change(key, value) {
+    setEditorDirty(true)
     setEditor((current) => ({ ...current, [key]: value }))
+  }
+  async function analyzePage() {
+    setBusy(true)
+    setError('')
+    setMessage('')
+    try {
+      const result = await api('/admin/scholarships/ai/reviews', {
+        method: 'POST',
+        body: { scholarship_ids: pendingIds },
+      })
+      const skipped = result.data.skipped
+      setMessage(
+        `Đã tiếp nhận ${result.data.reviews.length} bài. ${skipped.length} bài bỏ qua.` +
+          (skipped.length
+            ? ` ${skipped.map((item) => `#${item.scholarship_id}: ${item.reason}`).join(' ')}`
+            : ''),
+      )
+      aiReviews.reload()
+      aiConfig.reload()
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBusy(false)
+    }
   }
   async function save(event) {
     event.preventDefault()
@@ -175,6 +216,43 @@ export default function Scholarships() {
       {error && !editor && !dialog && <CAlert color="danger">{error}</CAlert>}
       <CCard className="mb-4">
         <CCardBody>
+          <div className="d-flex justify-content-between gap-3 flex-wrap align-items-center">
+            <div>
+              <h3 className="h5">AI hỗ trợ kiểm duyệt học bổng</h3>
+              <p className="mb-0 text-body-secondary">
+                Phân tích bài chờ duyệt, điền sẵn thông tin và xem các trường cần kiểm tra trong Xem
+                / sửa.
+              </p>
+            </div>
+            <CButton
+              type="button"
+              color="info"
+              disabled={busy || !pendingIds.length || !aiConfig.data?.data.configured}
+              onClick={analyzePage}
+            >
+              Phân tích {pendingIds.length} bài chờ duyệt trên trang này
+            </CButton>
+          </div>
+          {aiConfig.data && !aiConfig.data.data.configured && (
+            <CAlert color="warning" className="mt-3 mb-0">
+              Chức năng AI chưa được bật. Cần cấu hình dịch vụ AI trên backend.
+            </CAlert>
+          )}
+          {aiConfig.error && (
+            <CAlert color="warning" className="mt-3 mb-0">
+              {aiConfig.error}
+            </CAlert>
+          )}
+          {aiConfig.data?.data.configured && (
+            <p className="small mt-2 mb-0">
+              Hàng đợi: {aiConfig.data.data.counts.queued || 0} · Đang phân tích:{' '}
+              {aiConfig.data.data.counts.running || 0}
+            </p>
+          )}
+        </CCardBody>
+      </CCard>
+      <CCard className="mb-4">
+        <CCardBody>
           <CForm
             onSubmit={(e) => {
               e.preventDefault()
@@ -232,6 +310,23 @@ export default function Scholarships() {
               </CCol>
               <CCol md={3}>
                 <CFormSelect
+                  id="scholarship-ai-filter"
+                  label="Kiểm duyệt AI"
+                  value={filters.ai_filter}
+                  disabled={!aiConfig.data}
+                  onChange={(e) => setFilters({ ...filters, ai_filter: e.target.value })}
+                >
+                  <option value="">Tất cả</option>
+                  <option value="unprocessed">Chưa phân tích</option>
+                  <option value="active">Đang chờ / đang phân tích</option>
+                  <option value="needs_review">Có vấn đề cần kiểm tra</option>
+                  <option value="ready">Có đề xuất, chưa ghi nhận vấn đề</option>
+                  <option value="failed">Lỗi / cần phân tích lại</option>
+                  <option value="applied">Đã áp dụng đề xuất</option>
+                </CFormSelect>
+              </CCol>
+              <CCol md={3}>
+                <CFormSelect
                   id="scholarship-sort"
                   label="Sắp xếp"
                   value={filters.sort}
@@ -284,6 +379,11 @@ export default function Scholarships() {
                     <CTableDataCell>{item.deadline?.slice(0, 10) || '—'}</CTableDataCell>
                     <CTableDataCell>
                       <Status value={item.status} />
+                      {aiByScholarship.has(String(item.id)) && (
+                        <div className="small mt-2">
+                          {aiLabels[aiByScholarship.get(String(item.id)).status]}
+                        </div>
+                      )}
                     </CTableDataCell>
                     <CTableDataCell>
                       <div className="d-flex gap-2 flex-wrap">
@@ -349,88 +449,106 @@ export default function Scholarships() {
           {editor && (
             <CForm id="scholarship-form" onSubmit={save}>
               {error && <CAlert color="danger">{error}</CAlert>}
-              <CRow className="g-3">
-                {Object.entries(fields).map(([key, label]) => (
-                  <CCol md={6} key={key}>
-                    <CFormInput
-                      id={`editor-${key}`}
-                      label={label}
-                      required={key === 'title'}
-                      maxLength={
-                        key === 'title' || key === 'organization'
-                          ? 255
-                          : ['country', 'continent', 'type'].includes(key)
-                            ? 100
-                            : key === 'source_name'
-                              ? 150
-                              : undefined
-                      }
-                      type={
-                        key === 'deadline'
-                          ? 'date'
-                          : ['application_link', 'image_url', 'source_url'].includes(key)
-                            ? 'url'
-                            : 'text'
-                      }
-                      value={editor[key] || ''}
-                      onChange={(e) => change(key, e.target.value)}
-                    />
-                  </CCol>
-                ))}
-                <CCol xs={12}>
-                  <fieldset>
-                    <legend className="fs-6">Bậc học (chọn ít nhất một)</legend>
-                    {Object.entries(levels).map(([key, label]) => (
-                      <CFormCheck
-                        inline
-                        key={key}
-                        id={`level-${key}`}
+              {editor.id && (
+                <ScholarshipAiReview
+                  key={editor.id}
+                  scholarshipId={editor.id}
+                  pending={editor.status === 'pending'}
+                  hasUnsavedChanges={editorDirty}
+                  busy={busy}
+                  onBusyChange={setBusy}
+                  onApplied={(item) => {
+                    setEditor(toEditor(item))
+                    setEditorDirty(false)
+                    remote.reload()
+                    aiReviews.reload()
+                  }}
+                />
+              )}
+              <fieldset disabled={busy}>
+                <CRow className="g-3">
+                  {Object.entries(fields).map(([key, label]) => (
+                    <CCol md={6} key={key}>
+                      <CFormInput
+                        id={`editor-${key}`}
                         label={label}
-                        checked={editor.study_levels.includes(key)}
-                        onChange={(e) =>
-                          change(
-                            'study_levels',
-                            e.target.checked
-                              ? [...editor.study_levels, key]
-                              : editor.study_levels.filter((v) => v !== key),
-                          )
+                        required={key === 'title'}
+                        maxLength={
+                          key === 'title' || key === 'organization'
+                            ? 255
+                            : ['country', 'continent', 'type'].includes(key)
+                              ? 100
+                              : key === 'source_name'
+                                ? 150
+                                : undefined
                         }
+                        type={
+                          key === 'deadline'
+                            ? 'date'
+                            : ['application_link', 'image_url', 'source_url'].includes(key)
+                              ? 'url'
+                              : 'text'
+                        }
+                        value={editor[key] || ''}
+                        onChange={(e) => change(key, e.target.value)}
                       />
-                    ))}
-                  </fieldset>
-                </CCol>
-                <CCol xs={12}>
-                  <CFormTextarea
-                    id="scholarship-majors"
-                    label="Ngành học (mỗi dòng một ngành hoặc phân cách bằng dấu phẩy)"
-                    rows={3}
-                    value={editor.majors}
-                    onChange={(e) => change('majors', e.target.value)}
-                  />
-                </CCol>
-                {Object.entries(textFields).map(([key, label]) => (
-                  <CCol xs={12} key={key}>
-                    <CFormTextarea
-                      id={`editor-${key}`}
-                      label={label}
-                      rows={key === 'content_html' ? 6 : 4}
-                      value={editor[key] || ''}
-                      onChange={(e) => change(key, e.target.value)}
-                    />
+                    </CCol>
+                  ))}
+                  <CCol xs={12}>
+                    <fieldset>
+                      <legend className="fs-6">Bậc học (chọn ít nhất một)</legend>
+                      {Object.entries(levels).map(([key, label]) => (
+                        <CFormCheck
+                          inline
+                          key={key}
+                          id={`level-${key}`}
+                          label={label}
+                          checked={editor.study_levels.includes(key)}
+                          onChange={(e) =>
+                            change(
+                              'study_levels',
+                              e.target.checked
+                                ? [...editor.study_levels, key]
+                                : editor.study_levels.filter((v) => v !== key),
+                            )
+                          }
+                        />
+                      ))}
+                    </fieldset>
                   </CCol>
-                ))}
-                {editor.original_content_html && (
                   <CCol xs={12}>
                     <CFormTextarea
-                      id="scholarship-original-html"
-                      label="HTML gốc từ nguồn (chỉ đọc)"
-                      rows={4}
-                      value={editor.original_content_html}
-                      readOnly
+                      id="scholarship-majors"
+                      label="Ngành học (mỗi dòng một ngành hoặc phân cách bằng dấu phẩy)"
+                      rows={3}
+                      value={editor.majors}
+                      onChange={(e) => change('majors', e.target.value)}
                     />
                   </CCol>
-                )}
-              </CRow>
+                  {Object.entries(textFields).map(([key, label]) => (
+                    <CCol xs={12} key={key}>
+                      <CFormTextarea
+                        id={`editor-${key}`}
+                        label={label}
+                        rows={key === 'content_html' ? 6 : 4}
+                        value={editor[key] || ''}
+                        onChange={(e) => change(key, e.target.value)}
+                      />
+                    </CCol>
+                  ))}
+                  {editor.original_content_html && (
+                    <CCol xs={12}>
+                      <CFormTextarea
+                        id="scholarship-original-html"
+                        label="HTML gốc từ nguồn (chỉ đọc)"
+                        rows={4}
+                        value={editor.original_content_html}
+                        readOnly
+                      />
+                    </CCol>
+                  )}
+                </CRow>
+              </fieldset>
             </CForm>
           )}
         </CModalBody>
