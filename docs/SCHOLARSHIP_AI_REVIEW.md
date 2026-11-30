@@ -1,6 +1,6 @@
 # AI hỗ trợ kiểm duyệt học bổng
 
-Yêu cầu backend nhánh `feat/admin-source-ai-batch`, đã chạy `npm run migrate:mobile` và cấu hình `SCHOLARSHIP_AI_ENABLED=true`, `GEMINI_API_KEY`, `GEMINI_MODEL`.
+Yêu cầu backend nhánh `feat/admin-console-completion`, đã chạy `npm run migrate:mobile` và cấu hình `SCHOLARSHIP_AI_ENABLED=true`, `GEMINI_API_KEY`, `GEMINI_MODEL`.
 Không đặt API key AI trong biến `VITE_*` hoặc mã frontend.
 
 ## Sử dụng
@@ -29,4 +29,4 @@ npm run build
 
 Các request dùng `src/services/api.js` và phiên admin hiện có. Không thêm dependency.
 
-Không đổi dependency/schema. Sau khi pull nhánh `feat/admin-source-ai-batch` ở cả backend và webadmin, restart hai ứng dụng. Không cần tạo lại database.
+Không đổi dependency; cần chạy migration backend cho tiến độ lô AI/giám sát mới. Sau khi pull nhánh `feat/admin-console-completion` ở cả backend và webadmin, restart hai ứng dụng. Không cần tạo lại database.

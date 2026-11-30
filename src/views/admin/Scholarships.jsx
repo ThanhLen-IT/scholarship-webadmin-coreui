@@ -27,6 +27,9 @@ import {
 import { api, query } from '../../services/api'
 import { Feedback, labels, Pager, Status, useRemote } from './shared'
 import ScholarshipAiReview, { aiLabels } from './ScholarshipAiReview'
+import UnsavedChanges, { DiscardDialog } from './UnsavedChanges'
+import ScholarshipHtmlPreview from './ScholarshipHtmlPreview'
+import AiBatchProgress from './AiBatchProgress'
 import ScholarshipDuplicateCheck from './ScholarshipDuplicateCheck'
 const levels = {
   bachelor: 'Cử nhân',
@@ -102,6 +105,8 @@ export default function Scholarships() {
   )
   const [editor, setEditor] = useState(null)
   const [editorDirty, setEditorDirty] = useState(false)
+  const [discardEditor, setDiscardEditor] = useState(false)
+  const [navigation, setNavigation] = useState(null)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
@@ -115,6 +120,12 @@ export default function Scholarships() {
       const item = id ? (await api(`/admin/scholarships/${id}`)).data : empty()
       setEditor(toEditor(item))
       setEditorDirty(false)
+      setNavigation({
+        ids: remote.data?.data.map((row) => row.id) || [],
+        page,
+        filters: applied,
+        limit: pageSize,
+      })
     } catch (err) {
       setError(err.message)
     } finally {
@@ -133,6 +144,7 @@ export default function Scholarships() {
       const filtered = scope === 'filtered'
       const result = await api(`/admin/scholarships/ai/reviews${filtered ? '/batch' : ''}`, {
         method: 'POST',
+        timeoutMs: 60000,
         body: filtered
           ? {
               filters: {
@@ -163,7 +175,12 @@ export default function Scholarships() {
       setBusy(false)
     }
   }
-  async function save(event) {
+  function closeEditor() {
+    if (busy) return
+    if (editorDirty) setDiscardEditor(true)
+    else setEditor(null)
+  }
+  async function save(event, moveNext = false) {
     event.preventDefault()
     if (!editor.study_levels.length) {
       setError('Chọn ít nhất một bậc học.')
@@ -171,6 +188,8 @@ export default function Scholarships() {
     }
     setBusy(true)
     setError('')
+    setMessage('')
+    let saved = false
     try {
       const body = Object.fromEntries(
         [...Object.keys(fields), ...Object.keys(textFields)].map((k) => [k, editor[k] || null]),
@@ -180,15 +199,48 @@ export default function Scholarships() {
         .split(/[,;\n]/)
         .map((v) => v.trim())
         .filter(Boolean)
+      let nextId = null,
+        nextNavigation = navigation
+      if (moveNext && editor.id && navigation) {
+        const index = navigation.ids.indexOf(editor.id)
+        nextId = navigation.ids[index + 1] || null
+        if (!nextId && index === navigation.ids.length - 1) {
+          const response = await api(
+            `/admin/scholarships?${query({ ...navigation.filters, page: navigation.page + 1, limit: navigation.limit })}`,
+          )
+          nextId = response.data[0]?.id || null
+          nextNavigation = {
+            ...navigation,
+            page: navigation.page + 1,
+            ids: response.data.map((row) => row.id),
+          }
+        }
+      }
       await api(`/admin/scholarships${editor.id ? `/${editor.id}` : ''}`, {
         method: editor.id ? 'PUT' : 'POST',
         body,
       })
-      setEditor(null)
-      setMessage('Đã lưu học bổng. Học bổng mới ở trạng thái chờ duyệt.')
+      saved = true
+      setEditorDirty(false)
+      setMessage('Đã lưu học bổng.')
       remote.reload()
+      if (moveNext && nextId) {
+        // Close the saved editor first; a failure loading the next record must
+        // not leave a stale form that can overwrite the successful save.
+        setEditor(null)
+        const next = await api(`/admin/scholarships/${nextId}`)
+        setEditor(toEditor(next.data))
+        setNavigation(nextNavigation)
+      } else setEditor(null)
+      setMessage(
+        moveNext && !nextId ? 'Đã lưu. Bạn đã đến cuối danh sách đã chọn.' : 'Đã lưu học bổng.',
+      )
     } catch (err) {
-      setError(err.message)
+      setError(
+        saved
+          ? `Đã lưu bài hiện tại nhưng chưa tải được bài tiếp theo: ${err.message}`
+          : err.message,
+      )
     } finally {
       setBusy(false)
     }
@@ -226,6 +278,16 @@ export default function Scholarships() {
   }
   return (
     <>
+      <UnsavedChanges dirty={!!editor && editorDirty} />
+      <DiscardDialog
+        visible={discardEditor}
+        onKeep={() => setDiscardEditor(false)}
+        onDiscard={() => {
+          setDiscardEditor(false)
+          setEditorDirty(false)
+          setEditor(null)
+        }}
+      />
       <div className="d-flex justify-content-between mb-3 gap-3">
         <h2>Quản lý học bổng</h2>
         <CButton color="primary" disabled={busy} onClick={() => openEditor()}>
@@ -304,6 +366,7 @@ export default function Scholarships() {
           )}
         </CCardBody>
       </CCard>
+      <AiBatchProgress />
       <CCard className="mb-4">
         <CCardBody>
           <CForm
@@ -540,7 +603,7 @@ export default function Scholarships() {
       <CModal
         size="xl"
         visible={!!editor}
-        onClose={() => !busy && setEditor(null)}
+        onClose={closeEditor}
         backdrop="static"
         aria-labelledby="scholarship-editor-title"
       >
@@ -656,6 +719,9 @@ export default function Scholarships() {
                       />
                     </CCol>
                   ))}
+                  <CCol xs={12}>
+                    <ScholarshipHtmlPreview html={editor.content_html || ''} />
+                  </CCol>
                   {editor.original_content_html && (
                     <CCol xs={12}>
                       <CFormTextarea
@@ -673,9 +739,22 @@ export default function Scholarships() {
           )}
         </CModalBody>
         <CModalFooter>
-          <CButton color="secondary" disabled={busy} onClick={() => setEditor(null)}>
+          <CButton color="secondary" disabled={busy} onClick={closeEditor}>
             Đóng
           </CButton>
+          {editor?.id && (
+            <CButton
+              color="primary"
+              variant="outline"
+              disabled={busy}
+              onClick={(event) => {
+                const form = document.getElementById('scholarship-form')
+                if (form?.reportValidity()) save(event, true)
+              }}
+            >
+              Lưu rồi mở bài tiếp theo
+            </CButton>
+          )}
           <CButton color="primary" type="submit" form="scholarship-form" disabled={busy}>
             {busy ? 'Đang lưu…' : 'Lưu thay đổi'}
           </CButton>

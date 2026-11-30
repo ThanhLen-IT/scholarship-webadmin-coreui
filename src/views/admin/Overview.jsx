@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import PropTypes from 'prop-types'
 import { CCard, CCardBody, CCol, CRow } from '@coreui/react'
+import ScholarshipStatistics from './ScholarshipStatistics'
 import { useAuth } from '../../auth/AuthContext'
 import { date, Feedback, Status, useRemote } from './shared'
 
@@ -90,6 +91,7 @@ export default function Overview() {
           )}
         </OverviewCard>
       </CRow>
+      <ScholarshipStatistics />
     </>
   )
 }

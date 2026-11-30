@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import {
   CAlert,
   CButton,
@@ -12,7 +12,7 @@ import {
 } from '@coreui/react'
 import { useAuth } from '../../../auth/AuthContext'
 export default function Login() {
-  const { user, login } = useAuth()
+  const { user, login, notice } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const [identifier, setIdentifier] = useState('')
@@ -47,8 +47,9 @@ export default function Login() {
               height={64}
             />
             <h1>Đăng nhập admin</h1>
-            <p className="text-body-secondary">Global Succsess</p>
+            <p className="text-body-secondary">Global Success</p>
             <CForm onSubmit={submit}>
+              {notice && <CAlert color="info">{notice}</CAlert>}
               {error && (
                 <CAlert color="danger" role="alert">
                   {error}
@@ -73,6 +74,9 @@ export default function Login() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />
+              <div className="mb-3">
+                <Link to="/authentication/forgot-password">Quên mật khẩu?</Link>
+              </div>
               <CButton type="submit" color="primary" className="w-100" disabled={busy}>
                 {busy ? <CSpinner size="sm" /> : 'Đăng nhập'}
               </CButton>
