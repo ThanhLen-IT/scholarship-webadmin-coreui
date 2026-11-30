@@ -42,7 +42,7 @@ const fields = {
   continent: 'Châu lục',
   type: 'Loại học bổng',
   deadline: 'Hạn nộp',
-  application_link: 'Link ứng tuyển',
+  official_url: 'Trang chính thức học bổng',
   image_url: 'URL ảnh',
   source_name: 'Tên nguồn',
   source_url: 'URL nguồn',
@@ -472,6 +472,11 @@ export default function Scholarships() {
                       <CFormInput
                         id={`editor-${key}`}
                         label={label}
+                        text={
+                          key === 'official_url'
+                            ? 'Trang thông tin học bổng của đơn vị cấp học bổng hoặc trường; không dùng link form đăng ký.'
+                            : undefined
+                        }
                         required={key === 'title'}
                         maxLength={
                           key === 'title' || key === 'organization'
@@ -485,7 +490,7 @@ export default function Scholarships() {
                         type={
                           key === 'deadline'
                             ? 'date'
-                            : ['application_link', 'image_url', 'source_url'].includes(key)
+                            : ['official_url', 'image_url', 'source_url'].includes(key)
                               ? 'url'
                               : 'text'
                         }
