@@ -33,16 +33,17 @@ export function Status({ value }) {
 }
 Status.propTypes = { value: PropTypes.string }
 export function useRemote(path, interval = 0) {
-  const [state, setState] = useState({ data: null, error: '', loading: true })
+  const [state, setState] = useState({ data: null, error: '', loading: true, path: null })
   const [revision, setRevision] = useState(0)
   useEffect(() => {
     const controller = new AbortController()
     async function load() {
       try {
         const data = await api(path, { signal: controller.signal })
-        if (!controller.signal.aborted) setState({ data, error: '', loading: false })
+        if (!controller.signal.aborted) setState({ data, error: '', loading: false, path })
       } catch (err) {
-        if (!controller.signal.aborted) setState({ data: null, error: err.message, loading: false })
+        if (!controller.signal.aborted)
+          setState({ data: null, error: err.message, loading: false, path })
       }
     }
     load()
@@ -52,7 +53,11 @@ export function useRemote(path, interval = 0) {
       if (timer) clearInterval(timer)
     }
   }, [path, revision, interval])
-  return { ...state, reload: () => setRevision((v) => v + 1) }
+  return {
+    ...state,
+    ...(state.path !== path ? { data: null, error: '', loading: true } : {}),
+    reload: () => setRevision((v) => v + 1),
+  }
 }
 export function Feedback({ remote }) {
   if (remote.loading)
