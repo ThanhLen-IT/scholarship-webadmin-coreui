@@ -59,6 +59,7 @@ export default function Login() {
                 className="mb-3"
                 id="login-identifier"
                 label="Email hoặc username"
+                placeholder="Email hoặc @len123"
                 autoComplete="username"
                 required
                 value={identifier}

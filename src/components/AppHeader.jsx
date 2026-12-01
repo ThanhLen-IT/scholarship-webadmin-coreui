@@ -23,7 +23,7 @@ export default function AppHeader() {
           {user.avatar_url && (
             <img src={user.avatar_url} alt="" width={32} height={32} className="rounded-circle" />
           )}
-          {user.full_name} · Tài khoản
+          {user.full_name} {user.username ? `(@${user.username})` : ''} · Tài khoản
         </Link>
         <CButton
           size="sm"

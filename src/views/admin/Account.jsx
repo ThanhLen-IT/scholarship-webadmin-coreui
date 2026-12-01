@@ -123,11 +123,14 @@ export default function Account() {
                   <CFormInput
                     className="mb-3"
                     id="account-username"
-                    label="Username"
+                    label="Username (@tên tài khoản)"
                     value={form.username}
-                    pattern="[a-z0-9_]{3,30}"
+                    pattern="@?[A-Za-z0-9_]{3,30}"
+                    maxLength={31}
+                    autoComplete="username"
+                    placeholder="@len123"
                     onChange={(e) => setForm({ ...form, username: e.target.value })}
-                    text="3–30 chữ thường, số hoặc dấu gạch dưới."
+                    text="3–30 chữ cái không dấu, số hoặc gạch dưới. Có thể nhập @len123; dùng để đăng nhập, tìm kiếm và nhắc tên."
                   />
                   <CButton type="submit" color="primary" disabled={busy || !profileDirty}>
                     Lưu thông tin

@@ -131,3 +131,10 @@ Backend: npm test (PostgreSQL nhúng, email/AI/webhook mô phỏng); npm run db:
 Webadmin: npm run lint, npm run build, kiểm tra DOM cho router/form/preview/tài khoản/
 khôi phục mật khẩu/timeout. Cần smoke test email thật với SMTP/Resend đã cấu hình
 và kiểm tra biểu đồ trong trình duyệt sau khi triển khai; không tự gọi Gemini thật.
+
+## Username (@handle)
+
+Tài khoản của tôi cho nhập `@len123` hoặc `len123`, không phân biệt hoa/thường.
+Backend chuẩn hóa và kiểm tra trùng; header hiển thị handle đã lưu. Đăng nhập nhận
+email hoặc username có/không có `@`. Tìm người dùng và nhắc tên nằm trong ứng dụng
+Android; xem `docs/TOP_EIGHT_USERNAMES.md` của backend cho API và migration bổ sung.
