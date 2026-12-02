@@ -4,9 +4,13 @@ import { CAlert, CButton } from '@coreui/react'
 import { api } from '../../services/api'
 
 export default function ScholarshipDuplicateCheck({ scholarshipId, officialUrl, cycle, disabled }) {
-  const [matches, setMatches] = useState(null)
-  const [error, setError] = useState('')
-  const [running, setRunning] = useState(false)
+  const key = JSON.stringify([scholarshipId || null, officialUrl || '', cycle || ''])
+  const [result, setResult] = useState(null)
+  const matches = result?.key === key ? result.data : null
+  const [failure, setFailure] = useState(null)
+  const error = failure?.key === key ? failure.message : ''
+  const [runningKey, setRunningKey] = useState(null)
+  const running = runningKey === key
   const request = useRef(null)
   useEffect(() => () => request.current?.abort(), [])
 
@@ -14,8 +18,8 @@ export default function ScholarshipDuplicateCheck({ scholarshipId, officialUrl, 
     request.current?.abort()
     const controller = new AbortController()
     request.current = controller
-    setRunning(true)
-    setError('')
+    setRunningKey(key)
+    setFailure(null)
     try {
       const result = await api('/admin/scholarships/duplicates/check', {
         method: 'POST',
@@ -26,16 +30,22 @@ export default function ScholarshipDuplicateCheck({ scholarshipId, officialUrl, 
           exclude_id: scholarshipId || null,
         },
       })
-      if (!controller.signal.aborted) setMatches(result.data)
+      if (!controller.signal.aborted) setResult({ key, data: result.data })
     } catch (err) {
-      if (!controller.signal.aborted) setError(err.message)
+      if (!controller.signal.aborted) setFailure({ key, message: err.message })
     } finally {
-      if (!controller.signal.aborted) setRunning(false)
+      if (!controller.signal.aborted) setRunningKey(null)
     }
   }
 
   return (
     <div className="my-3">
+      {!officialUrl?.trim() && (
+        <CAlert color="warning">
+          Chưa có link trang thông báo chính thức. Có thể lưu bài chờ duyệt, nhưng chưa thể kiểm tra
+          trùng hoặc công khai. Không dùng link form hay bài tổng hợp YBOX.
+        </CAlert>
+      )}
       <CButton
         type="button"
         color="secondary"

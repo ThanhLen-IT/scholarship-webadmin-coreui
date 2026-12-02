@@ -565,6 +565,11 @@ export default function Scholarships() {
                     <CTableDataCell>{item.deadline?.slice(0, 10) || '—'}</CTableDataCell>
                     <CTableDataCell>
                       <Status value={item.status} />
+                      {!item.official_url?.trim() && (
+                        <div className="small text-warning-emphasis">
+                          Thiếu link chính thức · cần bổ sung
+                        </div>
+                      )}
                       <div className="small mt-1">
                         {{ expired: 'Đã hết hạn', open: 'Còn hạn', unknown: 'Chưa công bố hạn' }[
                           item.deadline_status
@@ -601,7 +606,12 @@ export default function Scholarships() {
                               size="sm"
                               color={key === 'delete' || key === 'reject' ? 'danger' : 'secondary'}
                               variant="outline"
-                              disabled={busy}
+                              disabled={busy || (key === 'approve' && !item.official_url?.trim())}
+                              title={
+                                key === 'approve' && !item.official_url?.trim()
+                                  ? 'Bổ sung link trang chính thức trong Xem / sửa trước khi duyệt'
+                                  : undefined
+                              }
                               onClick={() => {
                                 setDialog({ item, action: key })
                                 setReason('')
@@ -683,7 +693,10 @@ export default function Scholarships() {
                               ? 'Đợt được xác nhận từ nguồn, ví dụ 2027, 2026-2027 hoặc 2027-dot-1. Không đoán theo hạn nộp.'
                               : undefined
                         }
-                        required={key === 'title'}
+                        required={
+                          key === 'title' ||
+                          (key === 'official_url' && editor.status === 'published')
+                        }
                         maxLength={
                           key === 'title' || key === 'organization'
                             ? 255
