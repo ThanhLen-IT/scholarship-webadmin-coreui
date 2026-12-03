@@ -1,6 +1,16 @@
 import { lazy } from 'react'
 export const routes = [
   {
+    path: '/users',
+    name: 'Quản lý người dùng',
+    element: lazy(() => import('./views/admin/Users')),
+  },
+  {
+    path: '/community',
+    name: 'Kiểm duyệt cộng đồng',
+    element: lazy(() => import('./views/admin/Community')),
+  },
+  {
     path: '/mentoring-outcomes',
     name: 'Kết quả học bổng',
     element: lazy(() => import('./views/admin/MentoringOutcomes')),
