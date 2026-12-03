@@ -17,7 +17,9 @@
     "lint": "eslint",
     "serve": "vite preview",
     "start": "vite",
-    "test:mentoring:dom": "node scripts/test-mentoring-outcomes.cjs"
+    "test:mentoring:dom": "node scripts/test-mentoring-outcomes.cjs",
+    "test:scholarships:dom": "node scripts/test-scholarship-cleanup.cjs",
+    "test:publication:dom": "node scripts/test-publication-guards.cjs"
   },
   "dependencies": {
     "@coreui/chartjs": "^4.2.0",

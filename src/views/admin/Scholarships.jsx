@@ -31,6 +31,7 @@ import UnsavedChanges, { DiscardDialog } from './UnsavedChanges'
 import ScholarshipHtmlPreview from './ScholarshipHtmlPreview'
 import AiBatchProgress from './AiBatchProgress'
 import ScholarshipDuplicateCheck from './ScholarshipDuplicateCheck'
+import ScholarshipCleanup from './ScholarshipCleanup'
 const levels = {
   bachelor: 'Cử nhân',
   master: 'Thạc sĩ',
@@ -84,6 +85,7 @@ export default function Scholarships() {
     deadline_from: '',
     deadline_to: '',
     ai_filter: '',
+    availability: 'all',
     sort: 'newest',
   })
   const [applied, setApplied] = useState(filters)
@@ -367,6 +369,15 @@ export default function Scholarships() {
         </CCardBody>
       </CCard>
       <AiBatchProgress />
+      <ScholarshipCleanup
+        onDeleted={() => {
+          setPage(1)
+          remote.reload()
+          sources.reload()
+          aiReviews.reload()
+          aiConfig.reload()
+        }}
+      />
       <CCard className="mb-4">
         <CCardBody>
           <CForm
@@ -459,6 +470,20 @@ export default function Scholarships() {
               </CCol>
               <CCol md={3}>
                 <CFormSelect
+                  id="scholarship-availability"
+                  label="Hạn nộp"
+                  value={filters.availability}
+                  onChange={(e) => setFilters({ ...filters, availability: e.target.value })}
+                >
+                  <option value="all">Tất cả hạn nộp</option>
+                  <option value="active">Chưa hết hạn / chưa rõ hạn</option>
+                  <option value="open">Còn hạn</option>
+                  <option value="expired">Đã hết hạn</option>
+                  <option value="unknown">Chưa công bố hạn</option>
+                </CFormSelect>
+              </CCol>
+              <CCol md={3}>
+                <CFormSelect
                   id="scholarship-sort"
                   label="Sắp xếp"
                   value={filters.sort}
@@ -540,6 +565,16 @@ export default function Scholarships() {
                     <CTableDataCell>{item.deadline?.slice(0, 10) || '—'}</CTableDataCell>
                     <CTableDataCell>
                       <Status value={item.status} />
+                      {!item.official_url?.trim() && (
+                        <div className="small text-warning-emphasis">
+                          Thiếu link chính thức · cần bổ sung
+                        </div>
+                      )}
+                      <div className="small mt-1">
+                        {{ expired: 'Đã hết hạn', open: 'Còn hạn', unknown: 'Chưa công bố hạn' }[
+                          item.deadline_status
+                        ] || ''}
+                      </div>
                       {aiByScholarship.has(String(item.id)) && (
                         <div className="small mt-2">
                           {aiLabels[aiByScholarship.get(String(item.id)).status]}
@@ -558,12 +593,12 @@ export default function Scholarships() {
                           Xem / sửa
                         </CButton>
                         {Object.entries(actions)
-                          .filter(
-                            ([key]) =>
-                              key === 'delete' ||
-                              (key === 'approve' || key === 'reject'
+                          .filter(([key]) =>
+                            key === 'delete'
+                              ? ['pending', 'rejected'].includes(item.status) && !item.published_at
+                              : key === 'approve' || key === 'reject'
                                 ? item.status === 'pending'
-                                : item.status === 'published'),
+                                : item.status === 'published',
                           )
                           .map(([key, label]) => (
                             <CButton
@@ -571,7 +606,12 @@ export default function Scholarships() {
                               size="sm"
                               color={key === 'delete' || key === 'reject' ? 'danger' : 'secondary'}
                               variant="outline"
-                              disabled={busy}
+                              disabled={busy || (key === 'approve' && !item.official_url?.trim())}
+                              title={
+                                key === 'approve' && !item.official_url?.trim()
+                                  ? 'Bổ sung link trang chính thức trong Xem / sửa trước khi duyệt'
+                                  : undefined
+                              }
                               onClick={() => {
                                 setDialog({ item, action: key })
                                 setReason('')
@@ -653,7 +693,10 @@ export default function Scholarships() {
                               ? 'Đợt được xác nhận từ nguồn, ví dụ 2027, 2026-2027 hoặc 2027-dot-1. Không đoán theo hạn nộp.'
                               : undefined
                         }
-                        required={key === 'title'}
+                        required={
+                          key === 'title' ||
+                          (key === 'official_url' && editor.status === 'published')
+                        }
                         maxLength={
                           key === 'title' || key === 'organization'
                             ? 255
