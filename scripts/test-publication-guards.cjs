@@ -188,6 +188,7 @@ async function main() {
     const Ai = Object.assign(() => null, { aiLabels: {} })
     const Unsaved = Object.assign(() => null, { DiscardDialog: Null })
     const Main = await compile('src/views/admin/Scholarships.jsx', {
+      '../../data/scholarshipTaxonomy.json': require('../src/data/scholarshipTaxonomy.json'),
       '../../services/api': {
         api,
         query: (values) =>
@@ -205,6 +206,41 @@ async function main() {
       './ScholarshipCleanup': Null,
     })
     await act(() => root.render(React.createElement(Main)))
+    const funding = document.getElementById('filter-type')
+    const program = document.getElementById('filter-program_type')
+    assert.ok(funding instanceof dom.window.HTMLSelectElement)
+    assert.ok(program instanceof dom.window.HTMLSelectElement)
+    assert.ok(
+      [...funding.options].some(
+        (option) => option.value === 'full' && option.textContent === 'Toàn phần',
+      ),
+    )
+    assert.ok(
+      [...program.options].some(
+        (option) => option.value === 'exchange' && option.textContent === 'Trao đổi ngắn hạn',
+      ),
+    )
+    await act(() => {
+      funding.value = 'full'
+      funding.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+    })
+    await act(() => {
+      program.value = 'exchange'
+      program.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+    })
+    await act(() =>
+      program
+        .closest('form')
+        .dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true })),
+    )
+    assert.ok(
+      calls.some(
+        (call) =>
+          call.url.startsWith('/admin/scholarships?') &&
+          new URL('http://test' + call.url).searchParams.get('type') === 'full' &&
+          new URL('http://test' + call.url).searchParams.get('program_type') === 'exchange',
+      ),
+    )
     const rows = [...document.querySelectorAll('tbody tr')]
     const missing = rows.find((r) => r.textContent.includes('Missing official URL'))
     const ready = rows.find((r) => r.textContent.includes('Ready for review'))

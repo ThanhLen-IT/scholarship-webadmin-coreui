@@ -1,3 +1,4 @@
+import taxonomy from '../../data/scholarshipTaxonomy.json'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
@@ -37,7 +38,7 @@ const levels = {
   master: 'Thạc sĩ',
   doctoral: 'Tiến sĩ',
   all: 'Tất cả bậc học',
-  other: 'Khác / trao đổi',
+  other: 'Khác',
   unknown: 'Chưa xác định',
 }
 const fields = {
@@ -45,7 +46,8 @@ const fields = {
   organization: 'Tổ chức',
   country: 'Quốc gia đến học',
   continent: 'Châu lục',
-  type: 'Loại học bổng',
+  type: 'Mức tài trợ',
+  program_type: 'Chương trình',
   deadline: 'Hạn nộp',
   official_url: 'Trang chính thức học bổng',
   scholarship_cycle: 'Đợt/năm học bổng',
@@ -80,6 +82,7 @@ export default function Scholarships() {
       : '',
     country: '',
     type: '',
+    program_type: '',
     source_name: '',
     study_level: '',
     deadline_from: '',
@@ -391,7 +394,6 @@ export default function Scholarships() {
               {Object.entries({
                 search: 'Tên hoặc tổ chức',
                 country: 'Quốc gia',
-                type: 'Loại học bổng',
                 deadline_from: 'Deadline từ',
                 deadline_to: 'Deadline đến',
               }).map(([key, label]) => (
@@ -403,6 +405,23 @@ export default function Scholarships() {
                     value={filters[key]}
                     onChange={(e) => setFilters({ ...filters, [key]: e.target.value })}
                   />
+                </CCol>
+              ))}
+              {['type', 'program_type'].map((key) => (
+                <CCol md={3} key={key}>
+                  <CFormSelect
+                    id={`filter-${key}`}
+                    label={fields[key]}
+                    value={filters[key]}
+                    onChange={(event) => setFilters({ ...filters, [key]: event.target.value })}
+                  >
+                    <option value="">Tất cả</option>
+                    {taxonomy[key].map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </CFormSelect>
                 </CCol>
               ))}
               <CCol md={3}>
@@ -683,41 +702,61 @@ export default function Scholarships() {
                 <CRow className="g-3">
                   {Object.entries(fields).map(([key, label]) => (
                     <CCol md={6} key={key}>
-                      <CFormInput
-                        id={`editor-${key}`}
-                        label={label}
-                        text={
-                          key === 'official_url'
-                            ? 'Trang thông tin học bổng của đơn vị cấp học bổng hoặc trường; không dùng link form đăng ký.'
-                            : key === 'scholarship_cycle'
-                              ? 'Đợt được xác nhận từ nguồn, ví dụ 2027, 2026-2027 hoặc 2027-dot-1. Không đoán theo hạn nộp.'
-                              : undefined
-                        }
-                        required={
-                          key === 'title' ||
-                          (key === 'official_url' && editor.status === 'published')
-                        }
-                        maxLength={
-                          key === 'title' || key === 'organization'
-                            ? 255
-                            : key === 'scholarship_cycle'
-                              ? 80
-                              : ['country', 'continent', 'type'].includes(key)
-                                ? 100
-                                : key === 'source_name'
-                                  ? 150
-                                  : undefined
-                        }
-                        type={
-                          key === 'deadline'
-                            ? 'date'
-                            : ['official_url', 'image_url', 'source_url'].includes(key)
-                              ? 'url'
-                              : 'text'
-                        }
-                        value={editor[key] || ''}
-                        onChange={(e) => change(key, e.target.value)}
-                      />
+                      {taxonomy[key] ? (
+                        <CFormSelect
+                          id={`editor-${key}`}
+                          label={label}
+                          value={editor[key] || ''}
+                          onChange={(event) => change(key, event.target.value)}
+                        >
+                          <option value="">Chưa xác định</option>
+                          {editor[key] &&
+                            !taxonomy[key].some((option) => option.value === editor[key]) && (
+                              <option value={editor[key]}>{editor[key]} (giá trị hiện có)</option>
+                            )}
+                          {taxonomy[key].map((option) => (
+                            <option key={option.value} value={option.value}>
+                              {option.label}
+                            </option>
+                          ))}
+                        </CFormSelect>
+                      ) : (
+                        <CFormInput
+                          id={`editor-${key}`}
+                          label={label}
+                          text={
+                            key === 'official_url'
+                              ? 'Trang thông tin học bổng của đơn vị cấp học bổng hoặc trường; không dùng link form đăng ký.'
+                              : key === 'scholarship_cycle'
+                                ? 'Đợt được xác nhận từ nguồn, ví dụ 2027, 2026-2027 hoặc 2027-dot-1. Không đoán theo hạn nộp.'
+                                : undefined
+                          }
+                          required={
+                            key === 'title' ||
+                            (key === 'official_url' && editor.status === 'published')
+                          }
+                          maxLength={
+                            key === 'title' || key === 'organization'
+                              ? 255
+                              : key === 'scholarship_cycle'
+                                ? 80
+                                : ['country', 'continent', 'type'].includes(key)
+                                  ? 100
+                                  : key === 'source_name'
+                                    ? 150
+                                    : undefined
+                          }
+                          type={
+                            key === 'deadline'
+                              ? 'date'
+                              : ['official_url', 'image_url', 'source_url'].includes(key)
+                                ? 'url'
+                                : 'text'
+                          }
+                          value={editor[key] || ''}
+                          onChange={(e) => change(key, e.target.value)}
+                        />
+                      )}
                     </CCol>
                   ))}
                   <CCol xs={12}>
