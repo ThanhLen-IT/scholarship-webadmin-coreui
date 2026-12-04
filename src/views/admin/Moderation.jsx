@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import PropTypes from 'prop-types'
 import {
   CAlert,
@@ -60,6 +60,42 @@ function History({ kind, id }) {
   )
 }
 History.propTypes = { kind: PropTypes.string.isRequired, id: PropTypes.number.isRequired }
+
+function PostImage({ url }) {
+  const [src, setSrc] = useState('')
+  const [error, setError] = useState('')
+  useEffect(() => {
+    const controller = new AbortController()
+    let objectUrl
+    const local = /^\/api\/posts\/images\/[a-f0-9-]{36}\.webp$/i.test(url || '')
+    if (!local) {
+      return () => controller.abort()
+    }
+    api(url.slice(4), { binary: true, signal: controller.signal })
+      .then((blob) => {
+        if (controller.signal.aborted) return
+        objectUrl = URL.createObjectURL(blob)
+        setSrc(objectUrl)
+      })
+      .catch((e) => {
+        if (!controller.signal.aborted) setError(e.message)
+      })
+    return () => {
+      controller.abort()
+      if (objectUrl) URL.revokeObjectURL(objectUrl)
+    }
+  }, [url])
+  const displayed = src || (/^https?:\/\//i.test(url || '') ? url : '')
+  return (
+    <div className="my-3">
+      {error && <CAlert color="warning">Không tải được ảnh: {error}</CAlert>}
+      {displayed && (
+        <img src={displayed} alt="Ảnh đính kèm bài viết" className="img-fluid rounded" />
+      )}
+    </div>
+  )
+}
+PostImage.propTypes = { url: PropTypes.string }
 
 function Details({ kind, item, onClose, onSaved }) {
   const [reason, setReason] = useState('')
@@ -124,6 +160,7 @@ function Details({ kind, item, onClose, onSaved }) {
             {item.content}
           </p>
         )}
+        {!users && item.image_url && <PostImage key={item.image_url} url={item.image_url} />}
         {(item.suspension_reason || item.moderation_reason) && (
           <p className="text-break">
             Lý do gần nhất: {item.suspension_reason || item.moderation_reason}

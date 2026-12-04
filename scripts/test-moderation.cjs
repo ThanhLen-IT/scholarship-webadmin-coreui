@@ -19,6 +19,9 @@ async function main() {
   ])
     global[key] =
       key === 'getComputedStyle' ? dom.window.getComputedStyle.bind(dom.window) : dom.window[key]
+  const revoked = []
+  dom.window.URL.createObjectURL = () => 'blob:moderation-photo-fixture'
+  dom.window.URL.revokeObjectURL = (url) => revoked.push(url)
   global.IS_REACT_ACT_ENVIRONMENT = true
   const React = require('react')
   const { createRoot } = require('react-dom/client')
@@ -50,6 +53,7 @@ async function main() {
     {
       id: 21,
       title: 'Pending fixture',
+      image_url: '/api/posts/images/11111111-1111-4111-8111-111111111111.webp',
       content: 'Text <script>never execute</script>',
       author_name: 'Author',
       author_username: 'author123',
@@ -59,6 +63,7 @@ async function main() {
   ]
   async function api(url, options = {}) {
     calls.push({ url, ...options })
+    if (url.startsWith('/posts/images/')) return { type: 'image/webp' }
     if (options.method === 'PATCH') {
       if (fail) throw new Error('Tài khoản vừa thay đổi. Hãy tải lại.')
       return new Promise((r) => {
@@ -196,6 +201,11 @@ async function main() {
     await act(() => button('Xem / xử lý').click())
     assert.match(document.body.textContent, /<script>never execute<\/script>/)
     assert.equal(document.querySelector('script'), null)
+    assert.equal(
+      document.querySelector('img[alt="Ảnh đính kèm bài viết"]').getAttribute('src'),
+      'blob:moderation-photo-fixture',
+    )
+    assert.ok(calls.some((c) => c.url.startsWith('/posts/images/') && c.binary === true))
     await value('#moderation-reason', 'Content reviewed')
     await act(() => button('Duyệt và công khai bài').click())
     const approve = calls.filter((c) => c.method === 'PATCH').at(-1)
@@ -203,6 +213,7 @@ async function main() {
     assert.equal(approve.body.expected_status, 'pending')
     assert.equal(approve.body.status, 'published')
     await act(() => resolveWrite({ success: true }))
+    assert.ok(revoked.includes('blob:moderation-photo-fixture'))
     console.log(
       'Passed: users/posts pagination, protected admin, reasons, stale-state errors, audit, safe text and approval payload.',
     )
