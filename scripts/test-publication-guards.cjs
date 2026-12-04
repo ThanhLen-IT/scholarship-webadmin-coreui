@@ -65,6 +65,18 @@ async function main() {
           },
         ],
       }
+    if (url === '/admin/scholarships/2')
+      return {
+        success: true,
+        data: {
+          id: 2,
+          title: 'Ready for review',
+          status: 'pending',
+          official_url: 'https://school.test/program',
+          study_levels: ['master'],
+          majors: ['information_technology', 'computer_science', 'BFA programs'],
+        },
+      }
     if (url.startsWith('/admin/scholarships/ai/status'))
       return { success: true, data: { configured: false, enabled: false, counts: {} } }
     return { success: true, data: [] }
@@ -187,7 +199,17 @@ async function main() {
     const Null = () => null
     const Ai = Object.assign(() => null, { aiLabels: {} })
     const Unsaved = Object.assign(() => null, { DiscardDialog: Null })
+    const majorHelpers = await compile('src/utils/scholarshipMajors.js', {
+      '../data/scholarshipMajors.json': require('../src/data/scholarshipMajors.json'),
+    })
+    assert.equal(majorHelpers.majorLabel('IT'), 'Công nghệ thông tin')
+    assert.equal(majorHelpers.majorLabel('BFA programs'), 'BFA programs')
+    assert.equal(
+      JSON.stringify(majorHelpers.parseMajors('IT, CNTT; Computer Science\nComputer')),
+      JSON.stringify(['information_technology', 'computer_science', 'Computer']),
+    )
     const Main = await compile('src/views/admin/Scholarships.jsx', {
+      '../../utils/scholarshipMajors': majorHelpers,
       '../../data/scholarshipTaxonomy.json': require('../src/data/scholarshipTaxonomy.json'),
       '../../services/api': {
         api,
@@ -206,6 +228,16 @@ async function main() {
       './ScholarshipCleanup': Null,
     })
     await act(() => root.render(React.createElement(Main)))
+    const major = document.getElementById('filter-major')
+    assert.ok(major instanceof dom.window.HTMLInputElement)
+    assert.ok(document.querySelector('#major-filter-options option[value=\"Công nghệ thông tin\"]'))
+    await act(() => {
+      Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value').set.call(
+        major,
+        'Khoa học máy tính',
+      )
+      major.dispatchEvent(new dom.window.Event('input', { bubbles: true }))
+    })
     const funding = document.getElementById('filter-type')
     const program = document.getElementById('filter-program_type')
     assert.ok(funding instanceof dom.window.HTMLSelectElement)
@@ -238,7 +270,8 @@ async function main() {
         (call) =>
           call.url.startsWith('/admin/scholarships?') &&
           new URL('http://test' + call.url).searchParams.get('type') === 'full' &&
-          new URL('http://test' + call.url).searchParams.get('program_type') === 'exchange',
+          new URL('http://test' + call.url).searchParams.get('program_type') === 'exchange' &&
+          new URL('http://test' + call.url).searchParams.get('major') === 'Khoa học máy tính',
       ),
     )
     const rows = [...document.querySelectorAll('tbody tr')]
@@ -255,6 +288,34 @@ async function main() {
     assert.equal(approve(ready).disabled, false)
     assert.equal(approve(published), undefined)
     assert.ok(!published.textContent.includes('Xóa vĩnh viễn'))
+    await act(() =>
+      [...ready.querySelectorAll('button')]
+        .find((button) => button.textContent === 'Xem / sửa')
+        .click(),
+    )
+    const majors = document.getElementById('scholarship-majors')
+    assert.ok(majors)
+    assert.equal(majors.value, 'Công nghệ thông tin\nKhoa học máy tính\nBFA programs')
+    await act(() => {
+      Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype, 'value').set.call(
+        majors,
+        'IT; CNTT\nComputer Science\nBFA programs',
+      )
+      majors.dispatchEvent(new dom.window.Event('input', { bubbles: true }))
+    })
+    await act(() =>
+      document
+        .getElementById('scholarship-form')
+        .dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true })),
+    )
+    const saved = calls.find(
+      (call) => call.url === '/admin/scholarships/2' && call.method === 'PUT',
+    )
+    assert.ok(saved)
+    assert.equal(
+      JSON.stringify(saved.body.majors),
+      JSON.stringify(['information_technology', 'computer_science', 'BFA programs']),
+    )
     console.log(
       'Passed: missing-link guidance, approval guard, URL/cycle changes and stale duplicate responses.',
     )

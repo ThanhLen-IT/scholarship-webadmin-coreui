@@ -1,3 +1,4 @@
+import { majorLabel, parseMajors, majorOptions } from '../../utils/scholarshipMajors'
 import taxonomy from '../../data/scholarshipTaxonomy.json'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
@@ -70,7 +71,7 @@ const toEditor = (item) => ({
   ...empty(),
   ...item,
   deadline: item.deadline?.slice(0, 10) || '',
-  majors: Array.isArray(item.majors) ? item.majors.join('\n') : '',
+  majors: Array.isArray(item.majors) ? item.majors.map(majorLabel).join('\n') : '',
   study_levels: item.study_levels || ['unknown'],
 })
 export default function Scholarships() {
@@ -84,6 +85,7 @@ export default function Scholarships() {
     type: '',
     program_type: '',
     source_name: '',
+    major: '',
     study_level: '',
     deadline_from: '',
     deadline_to: '',
@@ -200,10 +202,7 @@ export default function Scholarships() {
         [...Object.keys(fields), ...Object.keys(textFields)].map((k) => [k, editor[k] || null]),
       )
       body.study_levels = editor.study_levels
-      body.majors = editor.majors
-        .split(/[,;\n]/)
-        .map((v) => v.trim())
-        .filter(Boolean)
+      body.majors = parseMajors(editor.majors)
       let nextId = null,
         nextNavigation = navigation
       if (moveNext && editor.id && navigation) {
@@ -407,6 +406,21 @@ export default function Scholarships() {
                   />
                 </CCol>
               ))}
+              <CCol md={3}>
+                <CFormInput
+                  id="filter-major"
+                  label="Ngành học"
+                  list="major-filter-options"
+                  placeholder="Tất cả ngành"
+                  value={filters.major}
+                  onChange={(event) => setFilters({ ...filters, major: event.target.value })}
+                />
+                <datalist id="major-filter-options">
+                  {majorOptions.map((option) => (
+                    <option key={option.value} value={option.label} />
+                  ))}
+                </datalist>
+              </CCol>
               {['type', 'program_type'].map((key) => (
                 <CCol md={3} key={key}>
                   <CFormSelect
@@ -786,6 +800,7 @@ export default function Scholarships() {
                       id="scholarship-majors"
                       label="Ngành học (mỗi dòng một ngành hoặc phân cách bằng dấu phẩy)"
                       rows={3}
+                      text="Nhập tên Anh hoặc Việt. Có thể nhập nhiều ngành; tên chưa nhận diện được giữ nguyên. Chỉ nhập Mọi ngành khi nguồn ghi rõ."
                       value={editor.majors}
                       onChange={(e) => change('majors', e.target.value)}
                     />
