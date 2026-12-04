@@ -1,3 +1,4 @@
+import { majorLabel } from '../../utils/scholarshipMajors'
 import { useState } from 'react'
 import PropTypes from 'prop-types'
 import {
@@ -47,7 +48,10 @@ const errorMessages = {
   AI_INCOMPLETE_OUTPUT: 'AI chưa trả đầy đủ kết quả. Có thể yêu cầu phân tích lại.',
   AI_INTERRUPTED: 'Lượt phân tích bị gián đoạn. Có thể yêu cầu phân tích lại.',
 }
-const display = (value) => (Array.isArray(value) ? value.join(', ') : value || 'Chưa có')
+const display = (value, field) =>
+  Array.isArray(value)
+    ? (field === 'majors' ? value.map(majorLabel) : value).join(', ') || 'Chưa có'
+    : value || 'Chưa có'
 
 function ReviewResult({ review, disabled, onApply }) {
   const [selected, setSelected] = useState([])
@@ -120,10 +124,10 @@ function ReviewResult({ review, disabled, onApply }) {
               </CTableDataCell>
               <CTableDataCell>{fieldLabels[item.field] || item.field}</CTableDataCell>
               <CTableDataCell className="text-break" style={{ minWidth: 150, maxWidth: 260 }}>
-                {display(item.current_value)}
+                {display(item.current_value, item.field)}
               </CTableDataCell>
               <CTableDataCell className="text-break" style={{ minWidth: 150, maxWidth: 260 }}>
-                {display(item.value)}
+                {display(item.value, item.field)}
                 {!item.changed && <div className="small text-body-secondary">Không thay đổi</div>}
               </CTableDataCell>
               <CTableDataCell className="text-break" style={{ minWidth: 220, maxWidth: 380 }}>
