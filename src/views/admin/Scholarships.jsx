@@ -65,12 +65,14 @@ const textFields = {
 const empty = () => ({
   ...Object.fromEntries([...Object.keys(fields), ...Object.keys(textFields)].map((k) => [k, ''])),
   majors: '',
+  home_featured_order: '',
   study_levels: ['unknown'],
 })
 const toEditor = (item) => ({
   ...empty(),
   ...item,
   deadline: item.deadline?.slice(0, 10) || '',
+  home_featured_order: item.home_featured_order == null ? '' : String(item.home_featured_order),
   majors: Array.isArray(item.majors) ? item.majors.map(majorLabel).join('\n') : '',
   study_levels: item.study_levels || ['unknown'],
 })
@@ -90,6 +92,7 @@ export default function Scholarships() {
     deadline_from: '',
     deadline_to: '',
     ai_filter: '',
+    home_featured: '',
     availability: 'all',
     sort: 'newest',
   })
@@ -201,6 +204,9 @@ export default function Scholarships() {
       const body = Object.fromEntries(
         [...Object.keys(fields), ...Object.keys(textFields)].map((k) => [k, editor[k] || null]),
       )
+      body.home_featured_order = editor.home_featured_order
+        ? Number(editor.home_featured_order)
+        : null
       body.study_levels = editor.study_levels
       body.majors = parseMajors(editor.majors)
       let nextId = null,
@@ -390,6 +396,20 @@ export default function Scholarships() {
             }}
           >
             <CRow className="g-3">
+              <CCol md={3}>
+                <CFormSelect
+                  id="filter-home-featured"
+                  label="Banner Home"
+                  value={filters.home_featured}
+                  onChange={(event) =>
+                    setFilters({ ...filters, home_featured: event.target.value })
+                  }
+                >
+                  <option value="">Tất cả</option>
+                  <option value="true">Đã chọn banner</option>
+                  <option value="false">Chưa chọn banner</option>
+                </CFormSelect>
+              </CCol>
               {Object.entries({
                 search: 'Tên hoặc tổ chức',
                 country: 'Quốc gia',
@@ -581,6 +601,9 @@ export default function Scholarships() {
                   <CTableRow key={item.id}>
                     <CTableDataCell>
                       <strong>{item.title}</strong>
+                      {item.home_featured_order != null && (
+                        <div className="small text-primary">Banner #{item.home_featured_order}</div>
+                      )}
                       <div className="small text-body-secondary">{item.organization}</div>
                       <div className="small text-body-secondary">
                         Nguồn: {item.source_name || 'Chưa có nguồn'}
@@ -773,6 +796,36 @@ export default function Scholarships() {
                       )}
                     </CCol>
                   ))}
+                  <CCol md={6}>
+                    <CFormSelect
+                      id="editor-home-featured-order"
+                      label="Banner trên Home"
+                      value={editor.home_featured_order}
+                      text="Chọn một trong 5 vị trí cho bài đã duyệt, có hạn nộp và còn hạn. Bài hết hạn sẽ ngừng hiển thị. Lọc Banner Home để tìm và gỡ bài đang giữ vị trí trước khi thay bài khác."
+                      onChange={(event) => change('home_featured_order', event.target.value)}
+                    >
+                      <option value="">Không chọn banner</option>
+                      {[1, 2, 3, 4, 5].map((slot) => (
+                        <option
+                          key={slot}
+                          value={String(slot)}
+                          disabled={
+                            editor.status !== 'published' ||
+                            !editor.deadline ||
+                            editor.deadline <
+                              new Intl.DateTimeFormat('en-CA', {
+                                timeZone: 'Asia/Ho_Chi_Minh',
+                                year: 'numeric',
+                                month: '2-digit',
+                                day: '2-digit',
+                              }).format(new Date())
+                          }
+                        >
+                          Vị trí {slot}
+                        </option>
+                      ))}
+                    </CFormSelect>
+                  </CCol>
                   <CCol xs={12}>
                     <fieldset>
                       <legend className="fs-6">Bậc học (chọn ít nhất một)</legend>

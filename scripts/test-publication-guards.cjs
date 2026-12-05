@@ -65,6 +65,19 @@ async function main() {
           },
         ],
       }
+    if (url === '/admin/scholarships/3')
+      return {
+        success: true,
+        data: {
+          id: 3,
+          title: 'Published program',
+          status: 'published',
+          deadline: '2099-12-31',
+          official_url: 'https://school.test/program-2',
+          study_levels: ['master'],
+          home_featured_order: 2,
+        },
+      }
     if (url === '/admin/scholarships/2')
       return {
         success: true,
@@ -238,6 +251,12 @@ async function main() {
       )
       major.dispatchEvent(new dom.window.Event('input', { bubbles: true }))
     })
+    const bannerFilter = document.getElementById('filter-home-featured')
+    assert.ok(bannerFilter)
+    await act(() => {
+      bannerFilter.value = 'true'
+      bannerFilter.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+    })
     const funding = document.getElementById('filter-type')
     const program = document.getElementById('filter-program_type')
     assert.ok(funding instanceof dom.window.HTMLSelectElement)
@@ -269,6 +288,7 @@ async function main() {
       calls.some(
         (call) =>
           call.url.startsWith('/admin/scholarships?') &&
+          new URL('http://test' + call.url).searchParams.get('home_featured') === 'true' &&
           new URL('http://test' + call.url).searchParams.get('type') === 'full' &&
           new URL('http://test' + call.url).searchParams.get('program_type') === 'exchange' &&
           new URL('http://test' + call.url).searchParams.get('major') === 'Khoa học máy tính',
@@ -293,6 +313,9 @@ async function main() {
         .find((button) => button.textContent === 'Xem / sửa')
         .click(),
     )
+    const pendingBanner = document.getElementById('editor-home-featured-order')
+    assert.ok([...pendingBanner.options].filter((o) => o.value).every((o) => o.disabled))
+    assert.equal(pendingBanner.options[0].disabled, false)
     const majors = document.getElementById('scholarship-majors')
     assert.ok(majors)
     assert.equal(majors.value, 'Công nghệ thông tin\nKhoa học máy tính\nBFA programs')
@@ -316,6 +339,34 @@ async function main() {
       JSON.stringify(saved.body.majors),
       JSON.stringify(['information_technology', 'computer_science', 'BFA programs']),
     )
+    assert.equal(saved.body.home_featured_order, null)
+    async function editPublished() {
+      const row = [...document.querySelectorAll('tbody tr')].find((r) =>
+        r.textContent.includes('Published program'),
+      )
+      await act(() =>
+        [...row.querySelectorAll('button')].find((b) => b.textContent === 'Xem / sửa').click(),
+      )
+    }
+    async function saveBanner(value) {
+      const select = document.getElementById('editor-home-featured-order')
+      assert.equal(select.value, '2')
+      assert.ok([...select.options].every((o) => !o.disabled))
+      await act(() => {
+        select.value = value
+        select.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+      })
+      await act(() =>
+        document
+          .getElementById('scholarship-form')
+          .dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true })),
+      )
+      return calls.filter((c) => c.url === '/admin/scholarships/3' && c.method === 'PUT').at(-1)
+    }
+    await editPublished()
+    assert.equal((await saveBanner('5')).body.home_featured_order, 5)
+    await editPublished()
+    assert.equal((await saveBanner('')).body.home_featured_order, null)
     console.log(
       'Passed: missing-link guidance, approval guard, URL/cycle changes and stale duplicate responses.',
     )
