@@ -1,5 +1,10 @@
 import { lazy } from 'react'
 export const routes = [
+  {
+    path: '/account',
+    name: 'Tài khoản của tôi',
+    element: lazy(() => import('./views/admin/Account')),
+  },
   { path: '/dashboard', name: 'Tổng quan', element: lazy(() => import('./views/admin/Overview')) },
   {
     path: '/monitoring',

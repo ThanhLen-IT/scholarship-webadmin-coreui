@@ -66,7 +66,7 @@ export default function Crawler() {
                   <option value="all">Tất cả nguồn đang bật</option>
                   {sources.data.data.map((s) => (
                     <option key={s.key} value={s.key} disabled={!s.enabled}>
-                      {s.sourceName}
+                      {s.label || s.sourceName} — tối đa {s.maxItems || '—'} bài
                       {s.enabled ? '' : ' (đã tắt)'}
                     </option>
                   ))}
@@ -99,7 +99,7 @@ export default function Crawler() {
                   {sources.data.data.map((s) => (
                     <CTableRow key={s.key}>
                       <CTableDataCell>
-                        {s.sourceName}
+                        {s.label || s.sourceName}
                         <div className="small text-break">{s.sourceUrl}</div>
                       </CTableDataCell>
                       <CTableDataCell>{s.defaults?.country || '—'}</CTableDataCell>
@@ -129,8 +129,14 @@ export default function Crawler() {
                   {run.error && <CAlert color="danger">{run.error}</CAlert>}
                   {run.results?.map((r, i) => (
                     <p key={i}>
-                      {r.sourceName || r.sourceKey || 'Nguồn'}: tìm thấy {r.found ?? 0}, lưu{' '}
-                      {r.saved ?? 0}, lỗi {r.failed ?? 0}
+                      {sources.data?.data.find((source) => source.key === r.key)?.label ||
+                        r.sourceName ||
+                        r.key ||
+                        r.sourceKey ||
+                        'Nguồn'}
+                      : tìm thấy {r.found ?? 0}, lưu {r.saved ?? 0}, bỏ qua {r.skipped ?? 0}, lỗi{' '}
+                      {r.failed ?? 0}
+                      {r.error && <span className="text-danger"> · {r.error}</span>}
                     </p>
                   ))}
                 </>
@@ -153,11 +159,15 @@ export default function Crawler() {
               <CTable responsive>
                 <CTableHead>
                   <CTableRow>
-                    {['Nguồn', 'Bắt đầu', 'Kết thúc', 'Tìm thấy / Lưu / Lỗi', 'Trạng thái'].map(
-                      (v) => (
-                        <CTableHeaderCell key={v}>{v}</CTableHeaderCell>
-                      ),
-                    )}
+                    {[
+                      'Nguồn',
+                      'Bắt đầu',
+                      'Kết thúc',
+                      'Tìm thấy / Lưu mới / Bỏ qua / Lỗi',
+                      'Trạng thái',
+                    ].map((v) => (
+                      <CTableHeaderCell key={v}>{v}</CTableHeaderCell>
+                    ))}
                   </CTableRow>
                 </CTableHead>
                 <CTableBody>
@@ -172,7 +182,8 @@ export default function Crawler() {
                       <CTableDataCell>{date(item.started_at)}</CTableDataCell>
                       <CTableDataCell>{date(item.finished_at)}</CTableDataCell>
                       <CTableDataCell>
-                        {item.found_count} / {item.saved_count} / {item.failed_count}
+                        {item.found_count} / {item.saved_count} / {item.skipped_count ?? 0} /{' '}
+                        {item.failed_count}
                       </CTableDataCell>
                       <CTableDataCell>
                         <Status value={item.status} />

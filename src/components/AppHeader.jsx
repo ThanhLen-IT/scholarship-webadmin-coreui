@@ -1,12 +1,14 @@
 import { useDispatch, useSelector } from 'react-redux'
 import { CButton, CContainer, CHeader, CHeaderToggler, useColorModes } from '@coreui/react'
+import { Link, useNavigate } from 'react-router-dom'
 import CIcon from '@coreui/icons-react'
 import { cilMenu } from '@coreui/icons'
 import { useAuth } from '../auth/AuthContext'
 export default function AppHeader() {
   const dispatch = useDispatch()
   const visible = useSelector((state) => state.sidebarShow)
-  const { user, logout } = useAuth()
+  const { user } = useAuth()
+  const navigate = useNavigate()
   const { colorMode, setColorMode } = useColorModes('coreui-free-react-admin-template-theme')
   return (
     <CHeader position="sticky" className="mb-4">
@@ -17,7 +19,12 @@ export default function AppHeader() {
         >
           <CIcon icon={cilMenu} />
         </CHeaderToggler>
-        <span className="ms-auto">{user.full_name}</span>
+        <Link className="ms-auto d-flex align-items-center gap-2" to="/account">
+          {user.avatar_url && (
+            <img src={user.avatar_url} alt="" width={32} height={32} className="rounded-circle" />
+          )}
+          {user.full_name} {user.username ? `(@${user.username})` : ''} · Tài khoản
+        </Link>
         <CButton
           size="sm"
           color="secondary"
@@ -26,7 +33,12 @@ export default function AppHeader() {
         >
           Sáng / tối
         </CButton>
-        <CButton size="sm" color="danger" variant="outline" onClick={logout}>
+        <CButton
+          size="sm"
+          color="danger"
+          variant="outline"
+          onClick={() => navigate('/authentication/logout')}
+        >
           Đăng xuất
         </CButton>
       </CContainer>
