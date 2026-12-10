@@ -86,3 +86,8 @@ Kiểm tra trình duyệt thực: đăng nhập, lấy dữ liệu, lọc học 
 
 - [Backend](https://github.com/ThanhLen-IT/schoolarship-backend-app) — cấu hình DB, API và triển khai.
 - [Android](https://github.com/ThanhLen-IT/schoolarship-android-app) — nhánh develop.
+
+## Deployment
+
+- [Web Admin](https://scholarship-admin-uit.duckdns.org)
+- [Backend API](https://scholarship-uit.duckdns.org)
